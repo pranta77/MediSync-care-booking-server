@@ -1,36 +1,118 @@
+
 import express from "express";
 import cors from "cors";
 import "dotenv/config";
-import { MongoClient, ObjectId } from "mongodb";
+import { MongoClient } from "mongodb";
+import { toNodeHandler } from "better-auth/node";
+
+import { createAuth } from "./auth.js";
+import doctorRoutes from "./routes/doctorRoutes.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(express.json());
-app.use(cors());
+// CORS middleware
+app.use(
+  cors({
+    origin: "http://localhost:3000",
+    credentials: true,
+  })
+);
 
 // MongoDB connection
 const client = new MongoClient(process.env.MONGODB_URI);
+
 export async function connectToMongoDB() {
   try {
     await client.connect();
-    console.log("You successfully connected to MongoDB!");
+    console.log("Successfully connected to MongoDB!");
+
     return client;
-  } catch (err) {
-    console.dir(err);
-    throw err;
+  } catch (error) {
+    console.error("MongoDB connection failed:", error);
+    throw error;
   }
 }
 
 const mongoClient = await connectToMongoDB();
 const database = mongoClient.db("MediSync-Care_DB");
 
+// Initialize Better Auth
+const auth = createAuth(database);
+
+// Better Auth handler (Express 5)
+// IMPORTANT: Keep this before express.json()
+app.all("/api/auth/*splat", toNodeHandler(auth));
+
+// JSON middleware for other API routes
+app.use(express.json());
+
+// Doctor routes
+app.use("/api/doctors", doctorRoutes(database));
+
+// Database collections
+const doctorsCollection = database.collection("doctors");
+const slotsCollection = database.collection("slots");
+const appointmentsCollection = database.collection("appointments");
+const paymentsCollection = database.collection("payments");
+const reviewsCollection = database.collection("reviews");
+const prescriptionsCollection = database.collection("prescriptions");
+
+// Create database indexes
+// async function createDatabaseIndexes() {
+//   try {
+//     await Promise.all([
+//       doctorsCollection.createIndex({ userId: 1 }, { unique: true }),
+//       doctorsCollection.createIndex({ department: 1 }),
+//       doctorsCollection.createIndex({ location: 1 }),
+//       doctorsCollection.createIndex({ consultationFee: 1 }),
+
+//       slotsCollection.createIndex(
+//         { doctorId: 1, date: 1, startTime: 1 },
+//         { unique: true }
+//       ),
+
+//       appointmentsCollection.createIndex({ patientId: 1 }),
+//       appointmentsCollection.createIndex({ doctorId: 1, date: 1 }),
+//       appointmentsCollection.createIndex({ status: 1 }),
+
+//       paymentsCollection.createIndex(
+//         { transactionId: 1 },
+//         { unique: true }
+//       ),
+
+//       reviewsCollection.createIndex(
+//         { appointmentId: 1 },
+//         { unique: true }
+//       ),
+
+//       prescriptionsCollection.createIndex(
+//         { appointmentId: 1 },
+//         { unique: true }
+//       ),
+//     ]);
+
+//     console.log("MediSync database indexes created successfully!");
+//   } catch (error) {
+//     console.error("Database index creation failed:", error);
+//     throw error;
+//   }
+// }
+
+// await createDatabaseIndexes();
+
 // Root route
 app.get("/", (req, res) => {
-  res.send("Hello medisync-care-booking-server");
+  res.status(200).json({
+    success: true,
+    message: "MediSync API is running successfully!",
+  });
 });
 
+// Start server
 app.listen(PORT, () => {
-  console.log("Medisync-Care server listening on port " + PORT);
+  console.log(`MediSync server listening on port ${PORT}`);
 });
+
+export { database };
 export default app;
