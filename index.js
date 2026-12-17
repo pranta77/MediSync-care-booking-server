@@ -59,47 +59,47 @@ const reviewsCollection = database.collection("reviews");
 const prescriptionsCollection = database.collection("prescriptions");
 
 // Create database indexes
-// async function createDatabaseIndexes() {
-//   try {
-//     await Promise.all([
-//       doctorsCollection.createIndex({ userId: 1 }, { unique: true }),
-//       doctorsCollection.createIndex({ department: 1 }),
-//       doctorsCollection.createIndex({ location: 1 }),
-//       doctorsCollection.createIndex({ consultationFee: 1 }),
+async function createDatabaseIndexes() {
+  try {
+    await Promise.all([
+      doctorsCollection.createIndex({ userId: 1 }, { unique: true }),
+      doctorsCollection.createIndex({ department: 1 }),
+      doctorsCollection.createIndex({ location: 1 }),
+      doctorsCollection.createIndex({ consultationFee: 1 }),
 
-//       slotsCollection.createIndex(
-//         { doctorId: 1, date: 1, startTime: 1 },
-//         { unique: true }
-//       ),
+      slotsCollection.createIndex(
+        { doctorId: 1, date: 1, startTime: 1 },
+        { unique: true }
+      ),
 
-//       appointmentsCollection.createIndex({ patientId: 1 }),
-//       appointmentsCollection.createIndex({ doctorId: 1, date: 1 }),
-//       appointmentsCollection.createIndex({ status: 1 }),
+      appointmentsCollection.createIndex({ patientId: 1 }),
+      appointmentsCollection.createIndex({ doctorId: 1, date: 1 }),
+      appointmentsCollection.createIndex({ status: 1 }),
 
-//       paymentsCollection.createIndex(
-//         { transactionId: 1 },
-//         { unique: true }
-//       ),
+      paymentsCollection.createIndex(
+        { transactionId: 1 },
+        { unique: true }
+      ),
 
-//       reviewsCollection.createIndex(
-//         { appointmentId: 1 },
-//         { unique: true }
-//       ),
+      reviewsCollection.createIndex(
+        { appointmentId: 1 },
+        { unique: true }
+      ),
 
-//       prescriptionsCollection.createIndex(
-//         { appointmentId: 1 },
-//         { unique: true }
-//       ),
-//     ]);
+      prescriptionsCollection.createIndex(
+        { appointmentId: 1 },
+        { unique: true }
+      ),
+    ]);
 
-//     console.log("MediSync database indexes created successfully!");
-//   } catch (error) {
-//     console.error("Database index creation failed:", error);
-//     throw error;
-//   }
-// }
+    console.log("MediSync database indexes created successfully!");
+  } catch (error) {
+    console.error("Database index creation failed:", error);
+    throw error;
+  }
+}
 
-// await createDatabaseIndexes();
+await createDatabaseIndexes();
 
 // Root route
 app.get("/", (req, res) => {
