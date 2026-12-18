@@ -1,4 +1,3 @@
-
 import express from "express";
 import cors from "cors";
 import "dotenv/config";
@@ -8,6 +7,7 @@ import { toNodeHandler } from "better-auth/node";
 import { createAuth } from "./auth.js";
 import doctorRoutes from "./routes/doctorRoutes.js";
 import patientRoutes from "./routes/patientRoutes.js";
+import slotRoutes from "./routes/slotRoutes.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -17,7 +17,7 @@ app.use(
   cors({
     origin: "http://localhost:3000",
     credentials: true,
-  })
+  }),
 );
 
 // MongoDB connection
@@ -51,11 +51,14 @@ app.use(express.json());
 // Doctor routes
 app.use("/api/doctors", doctorRoutes(database));
 // Patient routes
-app.use("/api/patient", patientRoutes(database));
+app.use("/api/patient", patientRoutes(database, mongoClient));
+
+app.use("/api/slots", slotRoutes(database, mongoClient));
 
 // Database collections
 const doctorsCollection = database.collection("doctors");
 const slotsCollection = database.collection("slots");
+const slotLocksCollection = database.collection("slotLocks");
 const appointmentsCollection = database.collection("appointments");
 const paymentsCollection = database.collection("payments");
 const reviewsCollection = database.collection("reviews");
@@ -72,28 +75,32 @@ async function createDatabaseIndexes() {
 
       slotsCollection.createIndex(
         { doctorId: 1, date: 1, startTime: 1 },
-        { unique: true }
+        { unique: true },
       ),
 
       appointmentsCollection.createIndex({ patientId: 1 }),
       appointmentsCollection.createIndex({ doctorId: 1, date: 1 }),
       appointmentsCollection.createIndex({ status: 1 }),
 
-      paymentsCollection.createIndex(
-        { transactionId: 1 },
-        { unique: true }
-      ),
+      paymentsCollection.createIndex({ transactionId: 1 }, { unique: true }),
 
-      reviewsCollection.createIndex(
-        { appointmentId: 1 },
-        { unique: true }
-      ),
+      reviewsCollection.createIndex({ appointmentId: 1 }, { unique: true }),
 
       prescriptionsCollection.createIndex(
         { appointmentId: 1 },
-        { unique: true }
+        { unique: true },
       ),
     ]);
+    await slotLocksCollection.updateOne(
+      { _id: "slot-creation-lock" },
+      {
+        $setOnInsert: {
+          sequence: 0,
+          createdAt: new Date(),
+        },
+      },
+      { upsert: true },
+    );
 
     console.log("MediSync database indexes created successfully!");
   } catch (error) {

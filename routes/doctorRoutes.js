@@ -1,5 +1,6 @@
 
 import express from "express";
+import { authenticateUser } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
@@ -7,7 +8,7 @@ export default function doctorRoutes(database) {
   const doctorsCollection = database.collection("doctors");
 
   // Create doctor profile
-  router.post("/", async (req, res) => {
+  router.post("/",authenticateUser, async (req, res) => {
     try {
       const {
         fullName,
@@ -54,7 +55,7 @@ export default function doctorRoutes(database) {
 
       // User identity must come from authentication middleware
       if (!req.user || req.user.role !== "Operator") {
-        return res.status(401).json({
+        return res.status(403).json({
           success: false,
           message: "Authenticated doctor account required.",
         });
