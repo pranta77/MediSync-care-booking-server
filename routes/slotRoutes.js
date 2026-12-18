@@ -1,5 +1,7 @@
 
 import express from "express";
+import { ObjectId } from "mongodb";
+
 import { authenticateUser } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
@@ -13,13 +15,23 @@ export default function slotRoutes(database, mongoClient) {
 
 
 
+  
   // Get available slots for a doctor
   router.get("/:doctorId", async (req, res) => {
     try {
       const { doctorId } = req.params;
 
+      // Validate MongoDB doctor ID
+      if (!ObjectId.isValid(doctorId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid doctor ID.",
+        });
+      }
+
+      // Find doctor using MongoDB profile ID
       const doctor = await doctorsCollection.findOne({
-        userId: doctorId,
+        _id: new ObjectId(doctorId),
         verificationStatus: "approved",
         isActive: true,
       });
@@ -33,9 +45,10 @@ export default function slotRoutes(database, mongoClient) {
 
       const today = new Date().toISOString().slice(0, 10);
 
+      // Find slots using the doctor's account ID
       const slots = await slotsCollection
         .find({
-          doctorId,
+          doctorId: doctor.userId,
           date: { $gte: today },
           status: "Available",
         })
@@ -56,6 +69,7 @@ export default function slotRoutes(database, mongoClient) {
       });
     }
   });
+
 
 
   // Create a consultation slot

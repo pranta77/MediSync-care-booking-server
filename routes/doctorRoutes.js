@@ -1,18 +1,213 @@
 
 import express from "express";
+import { ObjectId } from "mongodb";
 import { authenticateUser } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export default function doctorRoutes(database) {
   const doctorsCollection = database.collection("doctors");
 
+  // Get doctors with search, filters, sorting and pagination
+  router.get("/", async (req, res) => {
+    try {
+      const {
+        search,
+        department,
+        location,
+        minFee,
+        maxFee,
+        sort = "recommended",
+        page = "1",
+        limit = "6",
+      } = req.query;
+
+      const currentPage = Math.max(1, Number(page));
+      const pageLimit = Math.min(50, Math.max(1, Number(limit)));
+
+      if (
+        !Number.isInteger(currentPage) ||
+        !Number.isInteger(pageLimit) ||
+        (minFee !== undefined &&
+          (!Number.isFinite(Number(minFee)) || Number(minFee) < 0)) ||
+        (maxFee !== undefined &&
+          (!Number.isFinite(Number(maxFee)) || Number(maxFee) < 0)) ||
+        (minFee !== undefined &&
+          maxFee !== undefined &&
+          Number(minFee) > Number(maxFee))
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid filter or pagination values.",
+        });
+      }
+
+      const filter = {
+        verificationStatus: "approved",
+        isActive: true,
+      };
+
+      // Search by name, specialization, qualification or clinic
+      if (search?.trim()) {
+        const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
+
+        filter.$or = [
+          { fullName: searchRegex },
+          { specialization: searchRegex },
+          { qualification: searchRegex },
+          { clinicName: searchRegex },
+        ];
+      }
+
+      // Department filter
+      if (department && department !== "All Departments") {
+        filter.department = department;
+      }
+
+      // Location filter
+      if (location?.trim()) {
+        filter.location = {
+          $regex: escapeRegex(location.trim()),
+          $options: "i",
+        };
+      }
+
+      // Consultation fee filter
+      if (minFee !== undefined || maxFee !== undefined) {
+        filter.consultationFee = {};
+
+        if (minFee !== undefined) {
+          filter.consultationFee.$gte = Number(minFee);
+        }
+
+        if (maxFee !== undefined) {
+          filter.consultationFee.$lte = Number(maxFee);
+        }
+      }
+
+      // Sorting options
+      const sortOptions = {
+        recommended: { averageRating: -1 },
+        rating: { averageRating: -1 },
+        "fee-low": { consultationFee: 1 },
+        "fee-high": { consultationFee: -1 },
+      };
+
+      if (!sortOptions[sort]) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid sorting option.",
+        });
+      }
+
+      const totalDoctors = await doctorsCollection.countDocuments(filter);
+
+      const doctors = await doctorsCollection
+        .find(filter)
+        .sort(sortOptions[sort])
+        .skip((currentPage - 1) * pageLimit)
+        .limit(pageLimit)
+        .project({
+          fullName: 1,
+          profileImage: 1,
+          department: 1,
+          specialization: 1,
+          qualification: 1,
+          experience: 1,
+          consultationFee: 1,
+          location: 1,
+          clinicName: 1,
+          averageRating: 1,
+          totalReviews: 1,
+        })
+        .toArray();
+
+      res.status(200).json({
+        success: true,
+        totalDoctors,
+        currentPage,
+        totalPages: Math.ceil(totalDoctors / pageLimit),
+        doctors,
+      });
+    } catch (error) {
+      console.error("Get doctors error:", error);
+
+      res.status(500).json({
+        success: false,
+        message: "Failed to retrieve doctors.",
+      });
+    }
+  });
+
+// Get single doctor details
+router.get("/:doctorId", async (req, res) => {
+  try {
+    const { doctorId } = req.params;
+
+    // Validate doctor ID
+    if (!ObjectId.isValid(doctorId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid doctor ID.",
+      });
+    }
+
+    // Find approved and active doctor
+    const doctor = await doctorsCollection.findOne(
+      {
+        _id: new ObjectId(doctorId),
+        verificationStatus: "approved",
+        isActive: true,
+      },
+      {
+        projection: {
+          fullName: 1,
+          profileImage: 1,
+          department: 1,
+          specialization: 1,
+          qualification: 1,
+          experience: 1,
+          consultationFee: 1,
+          location: 1,
+          clinicName: 1,
+          averageRating: 1,
+          totalReviews: 1,
+          bio: 1,
+        },
+      }
+    );
+
+    if (!doctor) {
+      return res.status(404).json({
+        success: false,
+        message: "Doctor not found.",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      doctor,
+    });
+  } catch (error) {
+    console.error("Get doctor details error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to retrieve doctor details.",
+    });
+  }
+});
+
+
   // Create doctor profile
-  router.post("/",authenticateUser, async (req, res) => {
+  router.post("/", authenticateUser, async (req, res) => {
     try {
       const {
         fullName,
-        email,
         profileImage,
         department,
         specialization,
@@ -26,7 +221,6 @@ export default function doctorRoutes(database) {
         bio,
       } = req.body;
 
-      // Validate required fields
       if (
         !fullName ||
         !department ||
@@ -53,8 +247,7 @@ export default function doctorRoutes(database) {
         });
       }
 
-      // User identity must come from authentication middleware
-      if (!req.user || req.user.role !== "Operator") {
+      if (req.user.role !== "Operator") {
         return res.status(403).json({
           success: false,
           message: "Authenticated doctor account required.",
