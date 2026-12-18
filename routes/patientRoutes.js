@@ -115,6 +115,128 @@ export default function patientRoutes(database, mongoClient) {
     }
   });
 
+
+  // Cancel a pending appointment
+  router.patch(
+    "/appointments/:appointmentId/cancel",
+    authenticateUser,
+    async (req, res) => {
+      let session;
+
+      try {
+        if (req.user.role !== "User") {
+          return res.status(403).json({
+            success: false,
+            message: "Patient access only.",
+          });
+        }
+
+        const { appointmentId } = req.params;
+
+        if (!ObjectId.isValid(appointmentId)) {
+          return res.status(400).json({
+            success: false,
+            message: "A valid appointment ID is required.",
+          });
+        }
+
+        session = mongoClient.startSession();
+
+        await session.withTransaction(async () => {
+          const today = new Date().toISOString().slice(0, 10);
+
+          // Cancel only the logged-in patient's pending future appointment
+          const appointmentUpdate = await appointmentsCollection.updateOne(
+            {
+              _id: new ObjectId(appointmentId),
+              patientId: req.user.id,
+              status: "Pending",
+              date: { $gte: today },
+            },
+            {
+              $set: {
+                status: "Cancelled",
+                updatedAt: new Date(),
+              },
+            },
+            { session }
+          );
+
+          if (appointmentUpdate.modifiedCount !== 1) {
+            const appointment = await appointmentsCollection.findOne(
+              {
+                _id: new ObjectId(appointmentId),
+                patientId: req.user.id,
+              },
+              { session }
+            );
+
+            const error = new Error(
+              appointment
+                ? "This appointment cannot be cancelled."
+                : "Appointment not found."
+            );
+
+            error.statusCode = appointment ? 409 : 404;
+            throw error;
+          }
+
+          // Release the reserved consultation slot
+          const slotUpdate = await slotsCollection.updateOne(
+            {
+              _id: (
+                await appointmentsCollection.findOne(
+                  { _id: new ObjectId(appointmentId) },
+                  { session }
+                )
+              ).slotId,
+              status: "Booked",
+            },
+            {
+              $set: {
+                status: "Available",
+                updatedAt: new Date(),
+              },
+            },
+            { session }
+          );
+
+          if (slotUpdate.modifiedCount !== 1) {
+            const error = new Error(
+              "Unable to release the consultation slot."
+            );
+            error.statusCode = 409;
+            throw error;
+          }
+        });
+
+        return res.status(200).json({
+          success: true,
+          message: "Appointment cancelled successfully.",
+        });
+      } catch (error) {
+        console.error("Cancel appointment error:", error);
+
+        if (error.statusCode === 404 || error.statusCode === 409) {
+          return res.status(error.statusCode).json({
+            success: false,
+            message: error.message,
+          });
+        }
+
+        return res.status(500).json({
+          success: false,
+          message: "Failed to cancel appointment.",
+        });
+      } finally {
+        if (session) {
+          await session.endSession();
+        }
+      }
+    }
+  );
+
+
   // Get logged-in patient's appointments
   router.get("/appointments", authenticateUser, async (req, res) => {
     try {
