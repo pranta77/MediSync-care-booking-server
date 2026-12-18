@@ -7,6 +7,7 @@ import { toNodeHandler } from "better-auth/node";
 
 import { createAuth } from "./auth.js";
 import doctorRoutes from "./routes/doctorRoutes.js";
+import patientRoutes from "./routes/patientRoutes.js";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -49,6 +50,8 @@ app.use(express.json());
 
 // Doctor routes
 app.use("/api/doctors", doctorRoutes(database));
+// Patient routes
+app.use("/api/patient", patientRoutes(database));
 
 // Database collections
 const doctorsCollection = database.collection("doctors");

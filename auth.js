@@ -13,6 +13,8 @@ export function createAuth(database) {
 
     emailAndPassword: {
       enabled: true,
+      minPasswordLength: 6,
+  maxPasswordLength: 128,
     },
 
     user: {
