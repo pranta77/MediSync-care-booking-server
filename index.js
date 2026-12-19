@@ -3,22 +3,28 @@ import cors from "cors";
 import "dotenv/config";
 import { MongoClient } from "mongodb";
 import { toNodeHandler } from "better-auth/node";
+import Stripe from "stripe";
 
 import { createAuth } from "./auth.js";
 import doctorRoutes from "./routes/doctorRoutes.js";
 import patientRoutes from "./routes/patientRoutes.js";
 import slotRoutes from "./routes/slotRoutes.js";
+import paymentRoutes from "./routes/paymentRoutes.js";
+
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+
 // CORS middleware
-app.use(
-  cors({
-    origin: "http://localhost:3000",
-    credentials: true,
-  }),
-);
+app.use(cors({
+  origin: [
+    "http://localhost:3000",
+    "https://medisync-care-booking-client.vercel.app",
+  ],
+  credentials: true,
+}));
 
 // MongoDB connection
 const client = new MongoClient(process.env.MONGODB_URI);
@@ -54,6 +60,9 @@ app.use("/api/doctors", doctorRoutes(database));
 app.use("/api/patient", patientRoutes(database, mongoClient));
 
 app.use("/api/slots", slotRoutes(database, mongoClient));
+
+// Payment Routes
+app.use("/api/payments", paymentRoutes(database, stripe));
 
 // Database collections
 const doctorsCollection = database.collection("doctors");

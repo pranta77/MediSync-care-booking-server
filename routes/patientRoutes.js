@@ -77,6 +77,7 @@ export default function patientRoutes(database, mongoClient) {
           consultationFee: slot.consultationFee,
           mode: slot.mode,
           status: "Pending",
+          paymentStatus: "Unpaid",
           createdAt: new Date(),
           updatedAt: new Date(),
         };

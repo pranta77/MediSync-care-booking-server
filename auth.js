@@ -9,7 +9,10 @@ export function createAuth(database) {
 
     baseURL: process.env.BETTER_AUTH_URL,
     secret: process.env.BETTER_AUTH_SECRET,
-    trustedOrigins: ["http://localhost:3000"],
+    trustedOrigins: [
+  "http://localhost:3000",
+  "https://medisync-care-booking-client.vercel.app",
+],
 
     emailAndPassword: {
       enabled: true,
