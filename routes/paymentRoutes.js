@@ -4,9 +4,168 @@ import { authenticateUser } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-export default function paymentRoutes(database, stripe) {
+export default function paymentRoutes(database, stripe, mongoClient) {
   const appointmentsCollection = database.collection("appointments");
   const paymentsCollection = database.collection("payments");
+
+
+    // Stripe Webhook
+  router.post("/webhook", async (req, res) => {
+    const signature = req.headers["stripe-signature"];
+
+    let event;
+
+    // Verify Stripe webhook signature
+    try {
+      event = stripe.webhooks.constructEvent(
+        req.body,
+        signature,
+        process.env.STRIPE_WEBHOOK_SECRET,
+      );
+    } catch (error) {
+      console.error("Stripe webhook signature error:", error.message);
+
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Stripe webhook signature.",
+      });
+    }
+
+    // Handle successful Checkout payments
+    if (
+      event.type !== "checkout.session.completed" &&
+      event.type !== "checkout.session.async_payment_succeeded"
+    ) {
+      return res.status(200).json({
+        success: true,
+        message: "Event ignored.",
+      });
+    }
+
+    const checkoutSession = event.data.object;
+
+    if (
+      checkoutSession.mode !== "payment" ||
+      checkoutSession.payment_status !== "paid"
+    ) {
+      return res.status(200).json({
+        success: true,
+        message: "Payment is not completed yet.",
+      });
+    }
+
+    const appointmentId = checkoutSession.metadata?.appointmentId;
+    const patientId = checkoutSession.metadata?.patientId;
+
+    if (!appointmentId || !patientId || !ObjectId.isValid(appointmentId)) {
+      return res.status(200).json({
+        success: true,
+        message: "Invalid payment metadata. Event ignored.",
+      });
+    }
+
+    let session;
+
+    try {
+      session = mongoClient.startSession();
+
+      await session.withTransaction(async () => {
+        const appointment = await appointmentsCollection.findOne(
+          {
+            _id: new ObjectId(appointmentId),
+            patientId,
+          },
+          { session },
+        );
+
+        if (!appointment) {
+          throw new Error("Appointment not found.");
+        }
+
+        const expectedAmount = Math.round(
+          Number(appointment.consultationFee) * 100,
+        );
+
+        if (
+          checkoutSession.amount_total !== expectedAmount ||
+          checkoutSession.currency !== "bdt"
+        ) {
+          throw new Error("Payment amount or currency mismatch.");
+        }
+
+        // Update payment record
+        await paymentsCollection.updateOne(
+          { transactionId: checkoutSession.id },
+          {
+            $set: {
+              paymentStatus: "Paid",
+              paymentIntentId: checkoutSession.payment_intent,
+              paidAt: new Date(),
+            },
+            $setOnInsert: {
+              transactionId: checkoutSession.id,
+              bookingReference: appointment._id.toString(),
+              appointmentId: appointment._id,
+              patientId,
+              amount: appointment.consultationFee,
+              currency: "BDT",
+              timestamp: new Date(),
+            },
+          },
+          { upsert: true, session },
+        );
+
+        // Update appointment
+        const appointmentUpdate = await appointmentsCollection.updateOne(
+          {
+            _id: appointment._id,
+            patientId,
+            status: "Pending",
+            paymentStatus: "Unpaid",
+          },
+          {
+            $set: {
+              paymentStatus: "Paid",
+              paidAt: new Date(),
+            },
+          },
+          { session },
+        );
+
+        // Allow repeated webhook events safely
+        if (appointmentUpdate.modifiedCount !== 1) {
+          const alreadyPaid = await appointmentsCollection.findOne(
+            {
+              _id: appointment._id,
+              patientId,
+              paymentStatus: "Paid",
+            },
+            { session },
+          );
+
+          if (!alreadyPaid) {
+            throw new Error("Appointment could not be updated.");
+          }
+        }
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: "Stripe payment webhook processed successfully.",
+      });
+    } catch (error) {
+      console.error("Stripe webhook processing error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Webhook processing failed.",
+      });
+    } finally {
+      if (session) {
+        await session.endSession();
+      }
+    }
+  });
 
   // Create Stripe Checkout Session
   router.post(

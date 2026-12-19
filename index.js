@@ -51,6 +51,12 @@ const auth = createAuth(database);
 // IMPORTANT: Keep this before express.json()
 app.all("/api/auth/*splat", toNodeHandler(auth));
 
+// Stripe webhook must receive the original raw request body
+app.use(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json" }),
+);
+
 // JSON middleware for other API routes
 app.use(express.json());
 
@@ -62,7 +68,7 @@ app.use("/api/patient", patientRoutes(database, mongoClient));
 app.use("/api/slots", slotRoutes(database, mongoClient));
 
 // Payment Routes
-app.use("/api/payments", paymentRoutes(database, stripe));
+app.use("/api/payments", paymentRoutes(database, stripe, mongoClient));
 
 // Database collections
 const doctorsCollection = database.collection("doctors");
