@@ -116,8 +116,8 @@ export default function patientRoutes(database, mongoClient) {
     }
   });
 
-
-  // Cancel a pending appointment
+ 
+  // Cancel a pending unpaid appointment
   router.patch(
     "/appointments/:appointmentId/cancel",
     authenticateUser,
@@ -146,13 +146,38 @@ export default function patientRoutes(database, mongoClient) {
         await session.withTransaction(async () => {
           const today = new Date().toISOString().slice(0, 10);
 
-          // Cancel only the logged-in patient's pending future appointment
+          // Find the patient's appointment
+          const appointment = await appointmentsCollection.findOne(
+            {
+              _id: new ObjectId(appointmentId),
+              patientId: req.user.id,
+            },
+            { session }
+          );
+
+          if (!appointment) {
+            const error = new Error("Appointment not found.");
+            error.statusCode = 404;
+            throw error;
+          }
+
+          // Prevent cancellation of paid appointments
+          if (appointment.paymentStatus === "Paid") {
+            const error = new Error(
+              "Paid appointments cannot be cancelled without a refund."
+            );
+            error.statusCode = 409;
+            throw error;
+          }
+
+          // Cancel only pending future appointments
           const appointmentUpdate = await appointmentsCollection.updateOne(
             {
               _id: new ObjectId(appointmentId),
               patientId: req.user.id,
               status: "Pending",
               date: { $gte: today },
+              paymentStatus: { $ne: "Paid" },
             },
             {
               $set: {
@@ -164,33 +189,17 @@ export default function patientRoutes(database, mongoClient) {
           );
 
           if (appointmentUpdate.modifiedCount !== 1) {
-            const appointment = await appointmentsCollection.findOne(
-              {
-                _id: new ObjectId(appointmentId),
-                patientId: req.user.id,
-              },
-              { session }
-            );
-
             const error = new Error(
-              appointment
-                ? "This appointment cannot be cancelled."
-                : "Appointment not found."
+              "This appointment cannot be cancelled."
             );
-
-            error.statusCode = appointment ? 409 : 404;
+            error.statusCode = 409;
             throw error;
           }
 
           // Release the reserved consultation slot
           const slotUpdate = await slotsCollection.updateOne(
             {
-              _id: (
-                await appointmentsCollection.findOne(
-                  { _id: new ObjectId(appointmentId) },
-                  { session }
-                )
-              ).slotId,
+              _id: appointment.slotId,
               status: "Booked",
             },
             {
@@ -218,7 +227,7 @@ export default function patientRoutes(database, mongoClient) {
       } catch (error) {
         console.error("Cancel appointment error:", error);
 
-        if (error.statusCode === 404 || error.statusCode === 409) {
+        if ([404, 409].includes(error.statusCode)) {
           return res.status(error.statusCode).json({
             success: false,
             message: error.message,
@@ -236,6 +245,8 @@ export default function patientRoutes(database, mongoClient) {
       }
     }
   );
+
+
 
 
   // Get logged-in patient's appointments
