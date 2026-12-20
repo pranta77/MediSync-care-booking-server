@@ -1,4 +1,3 @@
-
 import express from "express";
 import { authenticateUser } from "../middleware/authMiddleware.js";
 
@@ -7,6 +6,8 @@ const router = express.Router();
 export default function analyticsRoutes(database) {
   const appointmentsCollection = database.collection("appointments");
   const doctorsCollection = database.collection("doctors");
+  const usersCollection = database.collection("user");
+  const paymentsCollection = database.collection("payments");
 
   // Get logged-in operator analytics
   router.get("/operator", authenticateUser, async (req, res) => {
@@ -60,11 +61,7 @@ export default function analyticsRoutes(database) {
 
               completedAppointments: {
                 $sum: {
-                  $cond: [
-                    { $eq: ["$status", "Completed"] },
-                    1,
-                    0,
-                  ],
+                  $cond: [{ $eq: ["$status", "Completed"] }, 1, 0],
                 },
               },
 
@@ -137,7 +134,7 @@ export default function analyticsRoutes(database) {
             averageRating: 1,
             totalReviews: 1,
           },
-        }
+        },
       );
 
       return res.status(200).json({
@@ -165,5 +162,80 @@ export default function analyticsRoutes(database) {
     }
   });
 
+  // GET /admin with Admin role
+  router.get("/admin", authenticateUser, async (req, res) => {
+    try {
+      if (req.user.role !== "Admin") {
+        return res.status(403).json({
+          success: false,
+          message: "Access denied. Admin only.",
+        });
+      }
+
+      const [totalUsers, revenueResult, activeAppointments, topSpecialties] =
+        await Promise.all([
+          usersCollection.countDocuments(),
+
+          paymentsCollection
+            .aggregate([
+              { $match: { paymentStatus: "Paid" } },
+              {
+                $group: {
+                  _id: null,
+                  totalRevenue: { $sum: "$amount" },
+                },
+              },
+            ])
+            .toArray(),
+
+          appointmentsCollection.countDocuments({
+            status: { $nin: ["Completed", "Cancelled"] },
+          }),
+
+          doctorsCollection
+            .aggregate([
+              {
+                $match: {
+                  status: "approved",
+                  isActive: true,
+                },
+              },
+              {
+                $group: {
+                  _id: "$department",
+                  totalDoctors: { $sum: 1 },
+                },
+              },
+              { $sort: { totalDoctors: -1 } },
+              { $limit: 5 },
+              {
+                $project: {
+                  _id: 0,
+                  specialty: "$_id",
+                  totalDoctors: 1,
+                },
+              },
+            ])
+            .toArray(),
+        ]);
+
+      return res.status(200).json({
+        success: true,
+        analytics: {
+          totalUsers,
+          totalRevenue: revenueResult[0]?.totalRevenue || 0,
+          activeAppointments,
+          topSpecialties,
+        },
+      });
+    } catch (error) {
+      console.error("Admin analytics error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to load admin analytics.",
+      });
+    }
+  });
   return router;
 }
