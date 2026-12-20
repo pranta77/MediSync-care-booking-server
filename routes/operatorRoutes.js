@@ -8,6 +8,7 @@ export default function operatorRoutes(database) {
   const appointmentsCollection = database.collection("appointments");
   const usersCollection = database.collection("user");
   const prescriptionsCollection = database.collection("prescriptions");
+  const medicalRecordsCollection = database.collection("medicalRecords");
 
   // Get operator's patient queue
   router.get("/appointments", authenticateUser, async (req, res) => {
@@ -391,6 +392,60 @@ export default function operatorRoutes(database) {
         return res.status(500).json({
           success: false,
           message: "Failed to save consultation notes.",
+        });
+      }
+    }
+  );
+
+    // Get patient's medical history and symptom logs
+  router.get(
+    "/appointments/:appointmentId/medical-records",
+    authenticateUser,
+    async (req, res) => {
+      try {
+        if (req.user.role !== "Operator") {
+          return res.status(403).json({
+            success: false,
+            message: "Access denied. Operators only.",
+          });
+        }
+
+        const { appointmentId } = req.params;
+
+        if (!ObjectId.isValid(appointmentId)) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid appointment ID.",
+          });
+        }
+
+        const appointment = await appointmentsCollection.findOne({
+          _id: new ObjectId(appointmentId),
+          doctorId: req.user.id,
+        });
+
+        if (!appointment) {
+          return res.status(404).json({
+            success: false,
+            message: "Appointment not found.",
+          });
+        }
+
+        const medicalRecords = await medicalRecordsCollection
+          .find({ patientId: appointment.patientId })
+          .sort({ createdAt: -1 })
+          .toArray();
+
+        return res.status(200).json({
+          success: true,
+          medicalRecords,
+        });
+      } catch (error) {
+        console.error("Patient medical history error:", error);
+
+        return res.status(500).json({
+          success: false,
+          message: "Failed to retrieve patient medical records.",
         });
       }
     }

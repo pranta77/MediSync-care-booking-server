@@ -8,6 +8,7 @@ export default function patientRoutes(database, mongoClient) {
   const appointmentsCollection = database.collection("appointments");
   const slotsCollection = database.collection("slots");
   const prescriptionsCollection = database.collection("prescriptions");
+  const medicalRecordsCollection = database.collection("medicalRecords");
 
   // Book a consultation slot
   router.post("/appointments", authenticateUser, async (req, res) => {
@@ -406,5 +407,63 @@ router.get(
   }
 );
 
+
+  // Save patient medical history and symptom logs
+  router.post("/medical-records", authenticateUser, async (req, res) => {
+    try {
+      if (req.user.role !== "User") {
+        return res.status(403).json({
+          success: false,
+          message: "Patient access only.",
+        });
+      }
+
+      const {
+        medicalConditions,
+        allergies,
+        currentMedications,
+        previousSurgeries,
+        symptoms,
+      } = req.body;
+
+      if (!Array.isArray(medicalConditions) ||
+          !Array.isArray(allergies) ||
+          !Array.isArray(currentMedications) ||
+          !Array.isArray(previousSurgeries) ||
+          typeof symptoms !== "string" ||
+          !symptoms.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Please provide valid medical history and symptoms.",
+        });
+      }
+
+      const medicalRecord = {
+        patientId: req.user.id,
+        medicalConditions,
+        allergies,
+        currentMedications,
+        previousSurgeries,
+        symptoms: symptoms.trim(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      const result = await medicalRecordsCollection.insertOne(medicalRecord);
+
+      return res.status(201).json({
+        success: true,
+        message: "Medical record saved successfully.",
+        recordId: result.insertedId,
+      });
+    } catch (error) {
+      console.error("Save medical record error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to save medical record.",
+      });
+    }
+  });
   return router;
 }
