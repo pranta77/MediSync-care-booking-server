@@ -449,5 +449,35 @@ export default function paymentRoutes(database, stripe, mongoClient) {
     }
   });
 
+    // Get logged-in patient's payment history
+  router.get("/history", authenticateUser, async (req, res) => {
+    try {
+      if (req.user.role !== "User") {
+        return res.status(403).json({
+          success: false,
+          message: "Patient access only.",
+        });
+      }
+
+      const payments = await paymentsCollection
+        .find({ patientId: req.user.id })
+        .sort({ timestamp: -1 })
+        .toArray();
+
+      return res.status(200).json({
+        success: true,
+        totalPayments: payments.length,
+        payments,
+      });
+    } catch (error) {
+      console.error("Patient payment history error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to retrieve payment history.",
+      });
+    }
+  });
+
   return router;
 }
