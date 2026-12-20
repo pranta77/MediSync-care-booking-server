@@ -10,6 +10,7 @@ import doctorRoutes from "./routes/doctorRoutes.js";
 import patientRoutes from "./routes/patientRoutes.js";
 import slotRoutes from "./routes/slotRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
+import analyticsRoutes from "./routes/analyticsRoutes.js";
 
 
 const app = express();
@@ -69,6 +70,8 @@ app.use("/api/slots", slotRoutes(database, mongoClient));
 
 // Payment Routes
 app.use("/api/payments", paymentRoutes(database, stripe, mongoClient));
+// Analytics Routes
+app.use("/api/analytics", analyticsRoutes(database));
 
 // Database collections
 const doctorsCollection = database.collection("doctors");
