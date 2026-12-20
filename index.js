@@ -11,6 +11,7 @@ import patientRoutes from "./routes/patientRoutes.js";
 import slotRoutes from "./routes/slotRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
 import analyticsRoutes from "./routes/analyticsRoutes.js";
+import operatorRoutes from "./routes/operatorRoutes.js";
 
 
 const app = express();
@@ -63,15 +64,21 @@ app.use(express.json());
 
 // Doctor routes
 app.use("/api/doctors", doctorRoutes(database));
+
 // Patient routes
 app.use("/api/patient", patientRoutes(database, mongoClient));
 
+// Slots routes
 app.use("/api/slots", slotRoutes(database, mongoClient));
 
 // Payment Routes
 app.use("/api/payments", paymentRoutes(database, stripe, mongoClient));
+
 // Analytics Routes
 app.use("/api/analytics", analyticsRoutes(database));
+
+// Operator Routes
+app.use("/api/operator", operatorRoutes(database));
 
 // Database collections
 const doctorsCollection = database.collection("doctors");

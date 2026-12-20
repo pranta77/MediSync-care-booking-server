@@ -1,4 +1,3 @@
-
 import express from "express";
 import { ObjectId } from "mongodb";
 import { authenticateUser } from "../middleware/authMiddleware.js";
@@ -8,6 +7,7 @@ const router = express.Router();
 export default function patientRoutes(database, mongoClient) {
   const appointmentsCollection = database.collection("appointments");
   const slotsCollection = database.collection("slots");
+  const prescriptionsCollection = database.collection("prescriptions");
 
   // Book a consultation slot
   router.post("/appointments", authenticateUser, async (req, res) => {
@@ -47,12 +47,12 @@ export default function patientRoutes(database, mongoClient) {
               updatedAt: new Date(),
             },
           },
-          { session }
+          { session },
         );
 
         if (slotUpdate.modifiedCount !== 1) {
           const error = new Error(
-            "This consultation slot is no longer available."
+            "This consultation slot is no longer available.",
           );
           error.statusCode = 409;
           throw error;
@@ -61,7 +61,7 @@ export default function patientRoutes(database, mongoClient) {
         // Get the reserved slot details
         const slot = await slotsCollection.findOne(
           { _id: new ObjectId(slotId) },
-          { session }
+          { session },
         );
 
         const appointment = {
@@ -82,10 +82,9 @@ export default function patientRoutes(database, mongoClient) {
           updatedAt: new Date(),
         };
 
-        const result = await appointmentsCollection.insertOne(
-          appointment,
-          { session }
-        );
+        const result = await appointmentsCollection.insertOne(appointment, {
+          session,
+        });
 
         appointmentId = result.insertedId;
       });
@@ -116,7 +115,6 @@ export default function patientRoutes(database, mongoClient) {
     }
   });
 
- 
   // Cancel a pending unpaid appointment
   router.patch(
     "/appointments/:appointmentId/cancel",
@@ -152,7 +150,7 @@ export default function patientRoutes(database, mongoClient) {
               _id: new ObjectId(appointmentId),
               patientId: req.user.id,
             },
-            { session }
+            { session },
           );
 
           if (!appointment) {
@@ -164,7 +162,7 @@ export default function patientRoutes(database, mongoClient) {
           // Prevent cancellation of paid appointments
           if (appointment.paymentStatus === "Paid") {
             const error = new Error(
-              "Paid appointments cannot be cancelled without a refund."
+              "Paid appointments cannot be cancelled without a refund.",
             );
             error.statusCode = 409;
             throw error;
@@ -185,13 +183,11 @@ export default function patientRoutes(database, mongoClient) {
                 updatedAt: new Date(),
               },
             },
-            { session }
+            { session },
           );
 
           if (appointmentUpdate.modifiedCount !== 1) {
-            const error = new Error(
-              "This appointment cannot be cancelled."
-            );
+            const error = new Error("This appointment cannot be cancelled.");
             error.statusCode = 409;
             throw error;
           }
@@ -208,13 +204,11 @@ export default function patientRoutes(database, mongoClient) {
                 updatedAt: new Date(),
               },
             },
-            { session }
+            { session },
           );
 
           if (slotUpdate.modifiedCount !== 1) {
-            const error = new Error(
-              "Unable to release the consultation slot."
-            );
+            const error = new Error("Unable to release the consultation slot.");
             error.statusCode = 409;
             throw error;
           }
@@ -243,11 +237,8 @@ export default function patientRoutes(database, mongoClient) {
           await session.endSession();
         }
       }
-    }
+    },
   );
-
-
-
 
   // Get logged-in patient's appointments
   router.get("/appointments", authenticateUser, async (req, res) => {
@@ -318,20 +309,12 @@ export default function patientRoutes(database, mongoClient) {
               },
               completed: {
                 $sum: {
-                  $cond: [
-                    { $eq: ["$status", "Completed"] },
-                    1,
-                    0,
-                  ],
+                  $cond: [{ $eq: ["$status", "Completed"] }, 1, 0],
                 },
               },
               cancelled: {
                 $sum: {
-                  $cond: [
-                    { $eq: ["$status", "Cancelled"] },
-                    1,
-                    0,
-                  ],
+                  $cond: [{ $eq: ["$status", "Cancelled"] }, 1, 0],
                 },
               },
             },
@@ -366,6 +349,62 @@ export default function patientRoutes(database, mongoClient) {
       });
     }
   });
+
+  // Get patient's consultation notes and prescription
+router.get(
+  "/appointments/:appointmentId/records",
+  authenticateUser,
+  async (req, res) => {
+    try {
+      if (req.user.role !== "User") {
+        return res.status(403).json({
+          success: false,
+          message: "Access denied. Patients only.",
+        });
+      }
+
+      const { appointmentId } = req.params;
+
+      if (!ObjectId.isValid(appointmentId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid appointment ID.",
+        });
+      }
+
+      const appointment = await appointmentsCollection.findOne({
+        _id: new ObjectId(appointmentId),
+        patientId: req.user.id,
+      });
+
+      if (!appointment) {
+        return res.status(404).json({
+          success: false,
+          message: "Appointment not found.",
+        });
+      }
+
+      const prescription = await prescriptionsCollection.findOne({
+        appointmentId: new ObjectId(appointmentId),
+      });
+
+      return res.status(200).json({
+        success: true,
+        records: {
+          consultationNotes: appointment.consultationNotes || null,
+          prescription: prescription || null,
+        },
+      });
+    } catch (error) {
+      console.error("Patient medical records error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to fetch medical records.",
+      });
+    }
+  }
+);
 
   return router;
 }
