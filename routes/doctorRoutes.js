@@ -202,6 +202,118 @@ router.get("/:doctorId", async (req, res) => {
   }
 });
 
+// Get all doctor applications (Admin only)
+router.get("/admin/applications", authenticateUser, async (req, res) => {
+  try {
+    if (req.user.role !== "Admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied. Admin only.",
+      });
+    }
+
+    const applications = await doctorsCollection
+      .find({ verificationStatus: "pending" })
+      .sort({ createdAt: -1 })
+      .toArray();
+
+    return res.status(200).json({
+      success: true,
+      totalApplications: applications.length,
+      applications,
+    });
+  } catch (error) {
+    console.error("Get doctor applications error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to retrieve doctor applications.",
+    });
+  }
+});
+
+// Approve or reject doctor application (Admin only)
+router.patch(
+  "/admin/applications/:doctorId",
+  authenticateUser,
+  async (req, res) => {
+    try {
+      if (req.user.role !== "Admin") {
+        return res.status(403).json({
+          success: false,
+          message: "Access denied. Admin only.",
+        });
+      }
+
+      const { doctorId } = req.params;
+      const { status, rejectionReason } = req.body;
+
+      if (!ObjectId.isValid(doctorId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid doctor ID.",
+        });
+      }
+
+      if (!["approved", "rejected"].includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "Status must be approved or rejected.",
+        });
+      }
+
+      if (
+        status === "rejected" &&
+        (!rejectionReason || !rejectionReason.trim())
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Please provide a rejection reason.",
+        });
+      }
+
+      const updateFields = {
+        verificationStatus: status,
+        updatedAt: new Date(),
+        reviewedAt: new Date(),
+        reviewedBy: req.user.id,
+      };
+
+      if (status === "rejected") {
+        updateFields.rejectionReason = rejectionReason.trim();
+      } else {
+        updateFields.rejectionReason = "";
+      }
+
+      const result = await doctorsCollection.updateOne(
+        {
+          _id: new ObjectId(doctorId),
+          verificationStatus: "pending",
+        },
+        { $set: updateFields }
+      );
+
+      if (result.matchedCount === 0) {
+        return res.status(404).json({
+          success: false,
+          message: "Pending doctor application not found.",
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: `Doctor application ${status} successfully.`,
+      });
+    } catch (error) {
+      console.error("Doctor application review error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Failed to review doctor application.",
+      });
+    }
+  }
+);
 
   // Create doctor profile
   router.post("/", authenticateUser, async (req, res) => {
