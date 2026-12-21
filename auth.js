@@ -38,16 +38,26 @@ export function createAuth(database) {
   },
 },
 
-    user: {
-      additionalFields: {
-        role: {
-          type: "string",
-          required: false,
-          defaultValue: "User",
-          input: true,
-        },
-      },
+   user: {
+  additionalFields: {
+    role: {
+      type: "string",
+      required: false,
+      defaultValue: "User",
+      input: true,
     },
+    bio: {
+      type: "string",
+      required: false,
+      input: true,
+    },
+    phone: {
+      type: "string",
+      required: false,
+      input: true,
+    },
+  },
+},
 
     hooks: {
       before: createAuthMiddleware(async (ctx) => {

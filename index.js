@@ -12,6 +12,7 @@ import slotRoutes from "./routes/slotRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
 import analyticsRoutes from "./routes/analyticsRoutes.js";
 import operatorRoutes from "./routes/operatorRoutes.js";
+import contactRoutes from "./routes/contactRoutes.js";
 
 
 const app = express();
@@ -45,6 +46,7 @@ export async function connectToMongoDB() {
 
 const mongoClient = await connectToMongoDB();
 const database = mongoClient.db("MediSync-Care_DB");
+app.locals.database = database;
 
 // Initialize Better Auth
 const auth = createAuth(database);
@@ -62,7 +64,7 @@ app.use(
 // JSON middleware for other API routes
 app.use(express.json());
 
-// Doctor routes
+/// Doctor routes
 app.use("/api/doctors", doctorRoutes(database));
 
 // Patient routes
@@ -79,6 +81,9 @@ app.use("/api/analytics", analyticsRoutes(database));
 
 // Operator Routes
 app.use("/api/operator", operatorRoutes(database));
+
+// Contact Routes
+app.use("/api/contact", contactRoutes(database));
 
 // Database collections
 const doctorsCollection = database.collection("doctors");
