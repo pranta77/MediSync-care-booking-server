@@ -31,6 +31,12 @@ export function createAuth(database) {
       minPasswordLength: 6,
       maxPasswordLength: 128,
     },
+    socialProviders: {
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  },
+},
 
     user: {
       additionalFields: {
