@@ -14,6 +14,7 @@ import analyticsRoutes from "./routes/analyticsRoutes.js";
 import operatorRoutes from "./routes/operatorRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
+import aiRoutes from "./routes/aiRoutes.js";
 
 
 const app = express();
@@ -88,6 +89,9 @@ app.use("/api/contact", contactRoutes(database));
 
 // Admin Routes
 app.use("/api/admin", adminRoutes(database));
+
+// AI Assistant Routes
+app.use("/api/ai", aiRoutes);
 
 // Database collections
 const doctorsCollection = database.collection("doctors");
