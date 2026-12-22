@@ -13,6 +13,7 @@ import paymentRoutes from "./routes/paymentRoutes.js";
 import analyticsRoutes from "./routes/analyticsRoutes.js";
 import operatorRoutes from "./routes/operatorRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
+import adminRoutes from "./routes/adminRoutes.js";
 
 
 const app = express();
@@ -84,6 +85,9 @@ app.use("/api/operator", operatorRoutes(database));
 
 // Contact Routes
 app.use("/api/contact", contactRoutes(database));
+
+// Admin Routes
+app.use("/api/admin", adminRoutes(database));
 
 // Database collections
 const doctorsCollection = database.collection("doctors");
